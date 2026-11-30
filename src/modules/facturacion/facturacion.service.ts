@@ -1930,7 +1930,13 @@ export class FacturacionService {
       }
       const precioventa = Number(prod.precioventa) || 0;
       const subtotal = r2(cantidad * precioventa);
-      const impuesto = cfg.incluido ? r2((subtotal * cfg.tasa) / (1 + cfg.tasa)) : r2(subtotal * cfg.tasa);
+      const impId = prod?.impuestoId != null ? Number(prod.impuestoId) : null;
+      const tasa = impId != null && cfg.tasas[impId] != null ? cfg.tasas[impId] : cfg.tasa;
+      const impuesto = tasa > 0
+        ? cfg.incluido
+          ? r2((subtotal * tasa) / (1 + tasa))
+          : r2(subtotal * tasa)
+        : 0;
       lineasOk.push({
         productoId: prod.produtoId,
         cantidad,
