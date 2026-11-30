@@ -1132,13 +1132,37 @@ export class FacturacionService {
       idsucursal = 1;
     }
 
+    // ISV por producto (tproducto.impuestoId → ttipoimpuestos), con el precio
+    // ya incluyendo impuesto cuando sn_impuestoincluido = 'S'.
+    const cfgTienda = await this.obtenerConfigISV(empresaId);
+    const r2 = (n: number) => Math.round(n * 100) / 100;
     let subTotal = 0;
     let impuestoTotal = 0;
+    const lineas: Array<{
+      det: any;
+      precio: number;
+      cantidad: number;
+      base: number;
+      impuesto: number;
+    }> = [];
     for (const det of detalles) {
-      subTotal += Number(det.precio) * Number(det.cantidad);
-      impuestoTotal += Number(det.subTotal) - (Number(det.precio) * Number(det.cantidad));
+      const precio = Number(det.precio) || 0;
+      const cantidad = Number(det.cantidad) || 0;
+      const bruto = r2(precio * cantidad);
+      const prod = await this.productoRepo.findOne({
+        where: { produtoId: Number(det.productoId), empresaId } as unknown as FindOptionsWhere<Tproducto>,
+      });
+      const impId = prod?.impuestoId != null ? Number(prod.impuestoId) : null;
+      const tasa = impId != null && cfgTienda.tasas[impId] != null
+        ? cfgTienda.tasas[impId]
+        : cfgTienda.tasa;
+      const base = cfgTienda.incluido && tasa > 0 ? r2(bruto / (1 + tasa)) : bruto;
+      const impuesto = r2(base * tasa);
+      subTotal = r2(subTotal + base);
+      impuestoTotal = r2(impuestoTotal + impuesto);
+      lineas.push({ det, precio, cantidad, base, impuesto });
     }
-    const total = subTotal + impuestoTotal;
+    const total = r2(subTotal + impuestoTotal);
 
     let clienteTienda = await this.clienteRepo.findOne({
       where: { nrocliente: 'TIENDA', empresaId } as unknown as FindOptionsWhere<CxcCliente>,
@@ -1202,21 +1226,18 @@ export class FacturacionService {
     const factura = await this.createEntity(this.facMaeRepo, facturaPayload, currentUser);
 
     let nrofila = 1;
-    for (const det of detalles) {
-      const precio = Number(det.precio);
-      const cantidad = Number(det.cantidad);
-      const lineaSubTotal = precio * cantidad;
-
+    for (const l of lineas) {
+      const det = l.det;
       await this.createEntity(this.facDetRepo, {
         facturaId: factura.facturaId,
         bodegaId,
         nrofila,
         productoId: Number(det.productoId),
         codbarra: det.codbarra,
-        cantidad,
-        precioventa: precio,
-        impuesto: 0,
-        subTotal: lineaSubTotal,
+        cantidad: l.cantidad,
+        precioventa: l.precio,
+        impuesto: l.impuesto,
+        subTotal: l.base,
         descuento: 0,
         sn_anulada: 'N',
         empresaId,
@@ -1518,7 +1539,11 @@ export class FacturacionService {
    * 'impuestoId' + 'sn_impuestoincluido', con catálogo ttipoimpuestos
    * (fallback: el activo de módulo 3). Devuelve tasa en decimal.
    */
-  private async obtenerConfigISV(empresaId: number): Promise<{ tasa: number; incluido: boolean }> {
+  private async obtenerConfigISV(empresaId: number): Promise<{
+    tasa: number;
+    incluido: boolean;
+    tasas: Record<number, number>;
+  }> {
     try {
       const base = { empresaId, sn_activo: 'S' } as unknown as FindOptionsWhere<TipoParametro>;
       const paramImp = await this.tipoParametroRepo.findOne({ where: { ...base, moduloId: 3, field: 'impuestoId' } as any });
@@ -1531,9 +1556,15 @@ export class FacturacionService {
         impuestos.find((i) => impuestoId != null && i.impuestoId === impuestoId && i.sn_activo === 'S') ??
         impuestos.find((i) => Number(i.moduloId) === 3 && i.sn_activo === 'S');
       const pct = Number(activo?.porcentaje) || 0;
-      return { tasa: pct > 0 ? pct / 100 : 0, incluido: paramInc?.valor === 'S' };
+      const tasas: Record<number, number> = {};
+      for (const i of impuestos) {
+        if (i.sn_activo === 'S' && i.impuestoId != null && i.porcentaje != null) {
+          tasas[Number(i.impuestoId)] = Number(i.porcentaje) / 100;
+        }
+      }
+      return { tasa: pct > 0 ? pct / 100 : 0, incluido: paramInc?.valor === 'S', tasas };
     } catch {
-      return { tasa: 0, incluido: false };
+      return { tasa: 0, incluido: false, tasas: {} };
     }
   }
 
