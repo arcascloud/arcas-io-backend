@@ -1294,7 +1294,21 @@ export class FacturacionService {
   }
 
   async updateCotizacionDet(poscotdetId: number, empresaId: number, dto: any, currentUser: string) {
-    return this.updateEntity(this.cotDetRepo, 'poscotdetId', poscotdetId, empresaId, dto, currentUser, 'Detalle Cotizacion');
+    await this.findOneById(this.cotDetRepo, 'poscotdetId', poscotdetId, empresaId, 'Detalle Cotizacion');
+    const now = await this.fechaSistema.getFecha(empresaId);
+    const valores: Record<string, any> = { usuarioUpdated: currentUser, fechaUpdated: now };
+    for (const campo of ['poscotmaeId', 'productoId', 'codbarra', 'cantidad', 'precio', 'subTotal', 'descuento']) {
+      if (dto?.[campo] !== undefined) valores[campo] = dto[campo];
+    }
+    // QueryBuilder explícito: los decimales de MySQL se leen como string y
+    // repository.save() no detecta el cambio string → number (UPDATE se omite).
+    await this.cotDetRepo
+      .createQueryBuilder()
+      .update(TPosCotDet)
+      .set(valores)
+      .where('poscotdetId = :poscotdetId AND empresaId = :empresaId', { poscotdetId, empresaId })
+      .execute();
+    return this.findOneById(this.cotDetRepo, 'poscotdetId', poscotdetId, empresaId, 'Detalle Cotizacion');
   }
 
   /**
