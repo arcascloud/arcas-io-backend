@@ -110,10 +110,14 @@ const LECTURA_COMPARTIDA = new Set(['parametros', 'companies', 'sucursales']);
  * Subrutas con lectura (GET) compartida por módulo:
  * facturación/tienda necesitan productos y clientes sin tener los módulos
  * de inventario/cxc asignados explícitamente.
+ * contabilidad: catálogos de referencia (plan de cuentas y carteras) que
+ * leen CxP, CxC y Préstamos sin tener el módulo 7 asignado — siguen
+ * protegidos por @Roles. Escrituras NO se eximen.
  */
 const LECTURA_PARCIAL: Record<string, string[]> = {
   inventario: ['productos', 'tienda', 'existencias'],
   cxc: ['clientes', 'cajeros'],
+  contabilidad: ['carteras', 'ctacontables'],
 };
 
 @Injectable()
