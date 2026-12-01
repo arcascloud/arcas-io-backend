@@ -256,10 +256,8 @@ export class FacturacionService {
       descripcion: productosMap.get(d.productoId)?.descripcion || d.codbarra || `#${d.productoId}`,
     }));
 
-    // ----- Desglose fiscal por tasa (tproducto.impuestoId -> ttipoimpuestos.porcentaje) -----
-    // Regla (2026-10): gravado15/gravado18 = SUMA DEL ISV cobrado por tasa (cuadra con
-    // Subtotal + gravado = Total); excento = base (subTotal - impuesto) de líneas con tasa 0;
-    // exonerado = IVA calculado NO cobrado cuando sn_excenta='S'.
+    // gravado15/18 = BASE NETA por tasa; isv15/18 = ISV cobrado por tasa;
+    // excento = base de líneas con tasa 0; exonerado = base neta con constancia.
     const catImpuestos = await this.impuestoRepo.find({
       where: { empresaId } as unknown as FindOptionsWhere<TtipoImpuesto>,
     });
@@ -272,6 +270,8 @@ export class FacturacionService {
     let excento = 0;
     let gravado15 = 0;
     let gravado18 = 0;
+    let isv15 = 0;
+    let isv18 = 0;
     for (const d of detallesRaw) {
       const imp = Number(d.impuesto) || 0;
       const base = (Number(d.subTotal) || 0) - imp;
@@ -281,12 +281,27 @@ export class FacturacionService {
       if (tasa === 0) {
         excento += base;
       } else if (excenta) {
-        exonerado += (base * tasa) / 100;
+        exonerado += base;
       } else if (Math.round(tasa) >= 18) {
-        gravado18 += imp;
+        gravado18 += base;
+        isv18 += imp;
       } else {
-        gravado15 += imp;
+        gravado15 += base;
+        isv15 += imp;
       }
+    }
+
+    const detalleBase = r2(gravado15 + gravado18 + excento + exonerado);
+    const resBase = r2(Number(factura.subTotal || 0) - detalleBase);
+    if (resBase !== 0) {
+      if (gravado18 !== 0) gravado18 = r2(gravado18 + resBase);
+      else if (gravado15 !== 0) gravado15 = r2(gravado15 + resBase);
+    }
+    const detalleImpuesto = r2(isv15 + isv18);
+    const resImpuesto = r2(Number(factura.impuesto || 0) - detalleImpuesto);
+    if (resImpuesto !== 0) {
+      if (isv18 !== 0) isv18 = r2(isv18 + resImpuesto);
+      else if (isv15 !== 0) isv15 = r2(isv15 + resImpuesto);
     }
 
     const empresa = await this.empresaRepo.findOne({ where: { empresaId } });
@@ -378,6 +393,8 @@ export class FacturacionService {
         excento: r2(excento),
         gravado15: r2(gravado15),
         gravado18: r2(gravado18),
+        isv15: r2(isv15),
+        isv18: r2(isv18),
       },
       empresa: {
         nombre: empresa?.descripcion || 'EMPRESA',
