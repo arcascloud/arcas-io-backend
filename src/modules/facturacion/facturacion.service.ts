@@ -294,14 +294,14 @@ export class FacturacionService {
     const detalleBase = r2(gravado15 + gravado18 + excento + exonerado);
     const resBase = r2(Number(factura.subTotal || 0) - detalleBase);
     if (resBase !== 0) {
-      if (gravado18 !== 0) gravado18 = r2(gravado18 + resBase);
-      else if (gravado15 !== 0) gravado15 = r2(gravado15 + resBase);
+      if (gravado15 !== 0) gravado15 = r2(gravado15 + resBase);
+      else if (gravado18 !== 0) gravado18 = r2(gravado18 + resBase);
     }
     const detalleImpuesto = r2(isv15 + isv18);
     const resImpuesto = r2(Number(factura.impuesto || 0) - detalleImpuesto);
     if (resImpuesto !== 0) {
-      if (isv18 !== 0) isv18 = r2(isv18 + resImpuesto);
-      else if (isv15 !== 0) isv15 = r2(isv15 + resImpuesto);
+      if (isv15 !== 0) isv15 = r2(isv15 + resImpuesto);
+      else if (isv18 !== 0) isv18 = r2(isv18 + resImpuesto);
     }
 
     const empresa = await this.empresaRepo.findOne({ where: { empresaId } });
