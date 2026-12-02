@@ -278,11 +278,25 @@ export class FacturacionService {
     const cabeceraCuadrada =
       Math.abs(r2(Number(factura.subTotal || 0) + Number(factura.impuesto || 0)) - r2(Number(factura.total || 0))) < 0.005;
     if (detalles.length && cabeceraCuadrada) {
-      const sumaLineas = r2(detalles.reduce((s, d) => s + (Number(d.subTotal) || 0), 0));
+      const totalCabecera = r2(Number(factura.total || 0));
+      let sumaLineas = r2(detalles.reduce((s, d) => s + (Number(d.subTotal) || 0), 0));
       const sumaIsv = r2(detalles.reduce((s, d) => s + (Number(d.impuesto) || 0), 0));
-      const resLineaTotal = r2(Number(factura.total || 0) - sumaLineas);
+
+      // Facturas viejas guardan en posfacdet.subTotal la BASE sin ISV; las nuevas
+      // guardan el TOTAL de línea con ISV incluido. Normalizamos siempre a bruto
+      // para que el ticket y el desglose usen una sola semántica.
+      const detalleComoBase = Math.abs(r2(sumaLineas + sumaIsv) - totalCabecera) <= 0.05;
+      const detalleComoBruto = Math.abs(sumaLineas - totalCabecera) <= 0.05;
+      if (detalleComoBase && !detalleComoBruto) {
+        for (const d of detalles) {
+          d.subTotal = r2(Number(d.subTotal || 0) + (Number(d.impuesto) || 0));
+        }
+        sumaLineas = r2(detalles.reduce((s, d) => s + (Number(d.subTotal) || 0), 0));
+      }
+
+      const resLineaTotal = r2(totalCabecera - sumaLineas);
       const resLineaIsv = r2(Number(factura.impuesto || 0) - sumaIsv);
-      if (resLineaTotal !== 0 || resLineaIsv !== 0) {
+      if ((resLineaTotal !== 0 || resLineaIsv !== 0) && Math.abs(resLineaTotal) <= 0.05 && Math.abs(resLineaIsv) <= 0.05) {
         const objetivo =
           detalles.find((d) => Math.abs((tasasLinea.get(d.posfacdetId) ?? 0) - 15) < 0.0001) ||
           detalles.find((d) => Math.abs((tasasLinea.get(d.posfacdetId) ?? 0) - 18) < 0.0001) ||
