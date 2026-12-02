@@ -266,18 +266,43 @@ export class FacturacionService {
     );
     const r2 = (x: number) => Math.round(x * 100) / 100;
     const excenta = factura.sn_excenta === 'S';
+    const tasasLinea = new Map<number, number>();
+    for (const d of detalles) {
+      const imp = Number(d.impuesto) || 0;
+      const impId = productosMap.get(d.productoId)?.impuestoId;
+      let tasa = impId != null && tasaPorImpuesto.has(Number(impId)) ? tasaPorImpuesto.get(Number(impId))! : -1;
+      if (tasa < 0) tasa = imp > 0 ? 15 : 0; // sin catálogo: clasificar por el ISV de la línea
+      tasasLinea.set(d.posfacdetId, tasa);
+    }
+
+    const cabeceraCuadrada =
+      Math.abs(r2(Number(factura.subTotal || 0) + Number(factura.impuesto || 0)) - r2(Number(factura.total || 0))) < 0.005;
+    if (detalles.length && cabeceraCuadrada) {
+      const sumaLineas = r2(detalles.reduce((s, d) => s + (Number(d.subTotal) || 0), 0));
+      const sumaIsv = r2(detalles.reduce((s, d) => s + (Number(d.impuesto) || 0), 0));
+      const resLineaTotal = r2(Number(factura.total || 0) - sumaLineas);
+      const resLineaIsv = r2(Number(factura.impuesto || 0) - sumaIsv);
+      if (resLineaTotal !== 0 || resLineaIsv !== 0) {
+        const objetivo =
+          detalles.find((d) => Math.abs((tasasLinea.get(d.posfacdetId) ?? 0) - 15) < 0.0001) ||
+          detalles.find((d) => Math.abs((tasasLinea.get(d.posfacdetId) ?? 0) - 18) < 0.0001) ||
+          detalles.find((d) => Number(d.impuesto) > 0) ||
+          detalles[0];
+        objetivo.subTotal = r2(Number(objetivo.subTotal || 0) + resLineaTotal);
+        objetivo.impuesto = r2(Number(objetivo.impuesto || 0) + resLineaIsv);
+      }
+    }
+
     let exonerado = 0;
     let excento = 0;
     let gravado15 = 0;
     let gravado18 = 0;
     let isv15 = 0;
     let isv18 = 0;
-    for (const d of detallesRaw) {
+    for (const d of detalles) {
       const imp = Number(d.impuesto) || 0;
       const base = (Number(d.subTotal) || 0) - imp;
-      const impId = productosMap.get(d.productoId)?.impuestoId;
-      let tasa = impId != null && tasaPorImpuesto.has(Number(impId)) ? tasaPorImpuesto.get(Number(impId))! : -1;
-      if (tasa < 0) tasa = imp > 0 ? 15 : 0; // sin catálogo: clasificar por el ISV de la línea
+      const tasa = tasasLinea.get(d.posfacdetId) ?? 0;
       if (tasa === 0) {
         excento += base;
       } else if (excenta) {
