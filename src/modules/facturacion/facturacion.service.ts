@@ -1120,7 +1120,13 @@ export class FacturacionService {
     // Canal público (carrito de visitante en tienda online): sin sesión no hay
     // empresaId → se resuelve la empresa default del catálogo.
     if (!dto.empresaId) dto.empresaId = await this.fechaSistema.empresaDefault();
-    return this.createEntity(this.cotMaeRepo, dto, currentUser);
+    // poscotmae.correo/celular son NOT NULL sin default en BD: los canales que
+    // no envían estos campos (tienda online) deben quedar en cadena vacía.
+    return this.createEntity(
+      this.cotMaeRepo,
+      { ...dto, correo: dto.correo ?? '', celular: dto.celular ?? '' },
+      currentUser,
+    );
   }
 
   async updateCotizacion(poscotmaeId: number, empresaId: number, dto: UpdatePosCotMaeDto, currentUser: string) {

@@ -262,6 +262,14 @@ export class CreatePosCotMaeDto {
   @IsString() @IsNotEmpty()
   direccion: string;
 
+  @ApiProperty({ required: false, description: 'Correo electrónico del cliente' })
+  @IsString() @IsOptional()
+  correo?: string;
+
+  @ApiProperty({ required: false, description: 'Nro. de celular del cliente' })
+  @IsString() @IsOptional()
+  celular?: string;
+
   @ApiProperty({ description: 'Nombre de quien atendió' })
   @IsString() @IsNotEmpty()
   atendio: string;
@@ -287,6 +295,14 @@ export class UpdatePosCotMaeDto {
   @ApiProperty({ required: false, description: 'Dirección del cliente' })
   @IsString() @IsOptional()
   direccion?: string;
+
+  @ApiProperty({ required: false, description: 'Correo electrónico del cliente' })
+  @IsString() @IsOptional()
+  correo?: string;
+
+  @ApiProperty({ required: false, description: 'Nro. de celular del cliente' })
+  @IsString() @IsOptional()
+  celular?: string;
 
   @ApiProperty({ required: false, description: 'Nombre de quien atendió' })
   @IsString() @IsOptional()

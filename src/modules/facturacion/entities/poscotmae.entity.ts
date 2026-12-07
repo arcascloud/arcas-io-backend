@@ -19,6 +19,14 @@ export class TPosCotMae {
   @Column({ type: 'varchar', length: 255 })
   direccion: string;
 
+  @ApiProperty({ required: false, description: 'Correo electrónico del cliente' })
+  @Column({ type: 'varchar', length: 50, default: '' })
+  correo: string;
+
+  @ApiProperty({ required: false, description: 'Nro. de celular del cliente' })
+  @Column({ type: 'varchar', length: 50, default: '' })
+  celular: string;
+
   @ApiProperty()
   @Column({ type: 'varchar', length: 100 })
   atendio: string;
